@@ -43,8 +43,10 @@ class ContactSystem(PhysicsSystem):
         r_c = state.contact_radius_m
 
         f_now = peak_f = 0.0
-        separated, n = False, 0
-
+        contact = False
+        separated = 0 
+        n = False
+    
         while t_curr < t_end:
             n += 1
 
@@ -59,8 +61,12 @@ class ContactSystem(PhysicsSystem):
             # compute closing speed along the contact normal
             closing_v  = -float(np.dot(rel_v, n_hat))
 
+            if overlap > 0.0:
+                contact = True            
+
             if overlap <= 0.0 and closing_v <= 0.0:
-                separated, f_now = True, 0.0
+                separated = contact
+                f_now = 0.0
                 break
             
             # overlap: apply a spring-damper push w/ a repulsive force magnitude:
@@ -94,8 +100,8 @@ class ContactSystem(PhysicsSystem):
                 contact_radius_m=r_c
             ),
             steps_taken=n,
-            events=[ChangePhysicsEvent("contact_exit")] if separated else []
-            # diagnostics={"contact_force_n": f_now,
-            #              "peak_force_n": peak_f,
-            #              "separated": separated},
+            events=[ChangePhysicsEvent("contact_exit")] if separated else [],
+            metadata ={"contact_force_n": f_now,
+                         "peak_force_n": peak_f,
+                         "separated": separated}
         )

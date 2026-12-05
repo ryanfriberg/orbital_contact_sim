@@ -1,16 +1,14 @@
-from __future__ import annotations
 import numpy as np
-
 from simulator import SimulationSnapshot, Simulator
 from physics_engine import PhysicsState
 from systems.orbit_system import OrbitSystem
 from systems.contact_system import ContactSystem
 from viz import animate_live
 from typing import Callable
-from utils import MU_EARTH, R_EARTH
+from utils import MU_EARTH, R_EARTH_LEO
 
 
-def build_initial_state(mu = MU_EARTH, r = R_EARTH):
+def build_initial_state(mu = MU_EARTH, r = R_EARTH_LEO):
     v_circ = float(np.sqrt(mu / r))
     n   = float(np.sqrt(mu / r**3))  # mean motion ≈ 1.078e-3 rad/s
     r_c = 5.0
@@ -24,6 +22,13 @@ def build_initial_state(mu = MU_EARTH, r = R_EARTH):
     state_b = np.array([r, 0.0, z_0,   0.0, v_circ, v_z0])
 
     return PhysicsState(t=0.0, a=state_a, b=state_b, contact_radius_m=r_c)
+
+
+def make_initial_state_realtime(mu = MU_EARTH, r = R_EARTH_LEO):
+    v_circ = float(np.sqrt(mu / r))
+    state_a = np.array([r, 0.0,  0.0, 0.0, v_circ,  0.0])
+    state_b = np.array([r, 0.0, 10.0, 0.0, v_circ, -1.0])
+    return PhysicsState(t=0.0, a=state_a, b=state_b, contact_radius_m=5.0)    
 
 
 def main(live: bool = True, max_sim_frames: int | None = None) -> None:

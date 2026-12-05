@@ -14,11 +14,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from matplotlib.patches import Circle
-from utils import MU_EARTH, R_EARTH, AXIS_NAMES
+from utils import MU_EARTH, R_EARTH_LEO, AXIS_NAMES
 
 
 def _orbital_elements(state6: np.ndarray, mu: float = MU_EARTH) -> tuple[float, float]:
-    # semi-major axis and orbital period
+    # computes semi-major axis and orbital period
     r = float(np.linalg.norm(state6[:3]))
     v = float(np.linalg.norm(state6[3:]))
     if r < 1.0:
@@ -47,7 +47,7 @@ def animate_live(
         1, 3, figsize=(18, 4.8), constrained_layout=True)
 
     # inertial orbit
-    earth_circle = Circle((0, 0), R_EARTH / 1e3, fill=False,
+    earth_circle = Circle((0, 0), R_EARTH_LEO / 1e3, fill=False,
                           ls=":", lw=1, alpha=0.6)
     ax_orbit.add_patch(earth_circle)
     ax_orbit.scatter([0], [0], s=40, zorder=5, label="Earth center")
