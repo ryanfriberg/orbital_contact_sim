@@ -24,8 +24,8 @@ def setup_state(
 def test_no_overlap_contact_force(contact_system):
     state = setup_state(sep_m=1000.0, closing_mps=0.0)
     res = contact_system.step(state, dt=0.1)
-    assert(res.metadata.get("contact_force_n", 0.0) == 0.0)
-    assert(res.events == [])
+    assert res.metadata.get("contact_force_n", 0.0) == 0.0
+    assert res.events == []
 
 
 def test_separation_detected(contact_system):
@@ -36,5 +36,5 @@ def test_separation_detected(contact_system):
     res = contact_system.step(state, dt=1.0)
     dist = float(np.linalg.norm(res.state.b[:3] - res.state.a[:3]))
 
-    assert(any(ev == ChangePhysicsEvent("contact_exit") for ev in res.events))
-    assert(dist >= 5.0 - 1e-3)
+    assert any(ev == ChangePhysicsEvent("contact_exit") for ev in res.events)
+    assert dist >= 5.0 - 1e-3

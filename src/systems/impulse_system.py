@@ -25,4 +25,28 @@ class ImpulseSystem(PhysicsSystem):
         self.maneuvers = list(maneuvers)
 
     def step(self, state: PhysicsState, dt: float) -> PhysicsStepResult:
-        pass
+        t0, t1 = state.t, state.t + dt
+        a = state.a.copy()
+        b = state.b.copy()
+        fired: list[str] = []
+
+        for m in self.maneuvers:
+            # apply each maneuver
+            if t0 <= m.t_start < t1:
+                if m.target == "a":
+                    a[3:] += m.delta_v
+                else:
+                    b[3:] += m.delta_v
+                fired.append(m.label or f"{m.target}@{m.t_start:.1f}s")
+
+        return PhysicsStepResult(
+            state=PhysicsState(
+                t=state.t, 
+                a=a, 
+                b=b,
+                contact_radius_m=state.contact_radius_m
+            ),
+            steps_taken=0,
+            events=[],
+            metadata={"maneuvers_fired": fired} if fired else {},
+        )

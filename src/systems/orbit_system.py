@@ -69,8 +69,6 @@ class OrbitSystem(PhysicsSystem):
             max_step=min(dt, 2.0) # kinda kludge-y test fix, would need refactor
         )
 
-        print(f"steps={len(sol.t)-1}  t_events={sol.t_events}")
-
         if not sol.success:
             raise RuntimeError(f"Orbit step failed on solve_ivp: {sol.message}")
 

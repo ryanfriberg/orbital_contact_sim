@@ -68,6 +68,7 @@ class EngineStepResult:
 
 
 class PhysicsEngine(ABC):
+    # all systems must act independently (or have an integration system)
     systems: list[PhysicsSystem] = []
 
     def __init__(self, systems: list[PhysicsSystem] = []):

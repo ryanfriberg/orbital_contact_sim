@@ -1,8 +1,9 @@
 import numpy as np
 from simulator import SimulationSnapshot, Simulator
-from physics_engine import PhysicsState
+from physics_engine import PhysicsState, PhysicsEngine
 from systems.orbit_system import OrbitSystem
 from systems.contact_system import ContactSystem
+from systems.impulse_system import ImpulseSystem, Maneuver
 from viz import animate_live
 from typing import Callable
 from utils import MU_EARTH, R_EARTH_LEO
@@ -33,7 +34,15 @@ def make_initial_state_realtime(mu = MU_EARTH, r = R_EARTH_LEO):
 
 def main(live: bool = True, max_sim_frames: int | None = None) -> None:
     state0 = build_initial_state()
-
+    impulse = ImpulseSystem([
+        Maneuver(
+            t_start=2000.0,
+            delta_v=np.array([0.0, 0.5, 0.0]),   # 0.5 m/s prograde
+            target="b",
+            label="B prograde burn",
+        ),
+    ])
+    
     orbit   = OrbitSystem()
     contact = ContactSystem(
         mass_a=1000.0, 
@@ -43,9 +52,15 @@ def main(live: bool = True, max_sim_frames: int | None = None) -> None:
         dt_sub=0.002
     )
 
+    macro = PhysicsEngine([impulse, orbit])   # maneuver FIRST
+    micro = PhysicsEngine([contact])
+
     sim = Simulator(
-        macro=orbit, micro=contact, state=state0,
-        dt_macro=20.0, dt_micro=0.05,
+        macro=macro, 
+        micro=micro, 
+        state=state0,
+        dt_macro=20.0, 
+        dt_micro=0.05,
     )
 
     if live:
