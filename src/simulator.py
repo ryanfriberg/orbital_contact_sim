@@ -17,6 +17,8 @@ class SimulationSnapshot:
     n_macro_frames:   int
     n_micro_substeps: int
 
+    # crude location for sensors to read/write data
+    sensors:  dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -35,6 +37,7 @@ class Simulator:
     n_macro:     int  = 0
     n_micro_sub: int  = 0
     running:     bool = False
+    time_rate:   float = 1.0
 
     _micro_frame_count: int = 0
 
@@ -46,7 +49,8 @@ class Simulator:
         *,
         dt_macro=20.0, 
         dt_micro=0.05,
-        max_micro_frames=10_000
+        max_micro_frames=10_000,
+        time_rate = 1.0
     ):
         self.macro = macro
         self.micro = micro
@@ -55,16 +59,37 @@ class Simulator:
         self.dt_macro = dt_macro
         self.dt_micro = dt_micro
         
+        self.time_rate = max(0.0, float(time_rate))
         self.max_micro_frames = max_micro_frames
 
+    def set_time_rate(self, new_rate: float):
+        # future: change rate during simulation runtime
+        self.time_rate = max(0.0, float(new_rate))
+
     def step_once(self) -> SimulationSnapshot:
+        # paused: return snapshot with no state change
+        if self.time_rate <= 0.0:
+            snap = SimulationSnapshot(
+                frame=self.frame, 
+                t=self.state.t, 
+                mode=self.mode,
+                state=self.state, 
+                events=[],
+                n_macro_frames=self.n_macro,
+                n_micro_substeps=self.n_micro_sub,
+                metadata={},
+            )
+            self.frame += 1
+            return snap
 
         if self.mode is PhysicsMode.macro:
-            res = self.macro.step(self.state, self.dt_macro)
+            dt = self.dt_macro * self.time_rate
+            res = self.macro.step(self.state, dt)
             self.n_macro += 1
 
         elif self.mode is PhysicsMode.micro:
-            res = self.micro.step(self.state, self.dt_micro)
+            dt = self.dt_micro * self.time_rate
+            res = self.micro.step(self.state, dt)
             self.n_micro_sub += res.steps_taken
             self._micro_frame_count += 1
 
@@ -91,10 +116,14 @@ class Simulator:
             res.events.append(ChangePhysicsEvent("timeout"))
 
         snap = SimulationSnapshot(
-            frame=self.frame, t=self.state.t, mode=self.mode,
-            state=self.state, events=res.events,
+            frame=self.frame, 
+            t=self.state.t, 
+            mode=self.mode,
+            state=self.state, 
+            events=res.events,
             n_macro_frames=self.n_macro,
             n_micro_substeps=self.n_micro_sub,
+            sensors=dict(self.state.metadata) # sensor readings
         )
 
         self.frame += 1

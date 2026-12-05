@@ -97,11 +97,14 @@ class ContactSystem(PhysicsSystem):
                 t=t_curr,
                 a=np.concatenate((ra, va)),
                 b=np.concatenate((rb, vb)),
-                contact_radius_m=r_c
+                contact_radius_m=r_c,
+                metadata=dict(state.metadata)
             ),
             steps_taken=n,
             events=[ChangePhysicsEvent("contact_exit")] if separated else [],
-            metadata ={"contact_force_n": f_now,
-                         "peak_force_n": peak_f,
-                         "separated": separated}
+            metadata={
+                "contact_force_n": f_now,
+                "peak_force_n": peak_f,
+                "separated": separated
+            }
         )

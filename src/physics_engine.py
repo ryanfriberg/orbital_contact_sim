@@ -21,6 +21,7 @@ class PhysicsState:
     b: np.ndarray 
 
     contact_radius_m: float = 0.0  # sum of radii
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def copy(self) -> "PhysicsState":
         return PhysicsState(
@@ -28,6 +29,7 @@ class PhysicsState:
             a=self.a.copy(),
             b=self.b.copy(),
             contact_radius_m=self.contact_radius_m,
+            metadata=dict(self.metadata),
         )
 
 
@@ -41,7 +43,7 @@ class PhysicsStepResult:
     # background
     events: list[SimulationEvent] = field(default_factory=list)
     
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict) 
 
 
 class PhysicsSystem(ABC):

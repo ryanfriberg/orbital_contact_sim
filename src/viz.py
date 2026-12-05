@@ -32,6 +32,7 @@ def _orbital_elements(state6: np.ndarray, mu: float = MU_EARTH) -> tuple[float, 
 
 def animate_live(
     sim,
+    sensor=None,
     interval_ms: int = 20,
     trail_len: int = 2000,
     chase_margin: float = 1.25,
@@ -43,6 +44,8 @@ def animate_live(
     - chase cam — A at origin, B trajectory, w auto-zoom
     - separation vs time with red dots at contact events
     """
+    prox_threshold_m = sensor.threshold_m if sensor is not None else 20.0
+    
     fig, (ax_orbit, ax_chase, ax_dist) = plt.subplots(
         1, 3, figsize=(18, 4.8), constrained_layout=True)
 
@@ -62,6 +65,10 @@ def animate_live(
     ax_orbit.legend(fontsize=8, loc="upper right")
 
     # relative positions
+    prox_circle = Circle((0, 0), prox_threshold_m, fill=False,
+                         color="darkorange", lw=1.2, ls=":",
+                         alpha=0.7, label=f"prox = {prox_threshold_m:g} m")
+    ax_chase.add_patch(prox_circle)
     rel0 = sim.state.b[:3] - sim.state.a[:3]
     order = np.argsort(np.abs(rel0))[::-1]
     A0, A1 = int(order[0]), int(order[1])
@@ -89,6 +96,12 @@ def animate_live(
     ax_chase.set_aspect("equal"); ax_chase.grid(alpha=0.3)
     ax_chase.legend(fontsize=8, loc="upper right")
 
+    prox_badge = ax_chase.text(
+        0.03, 0.97, "", transform=ax_chase.transAxes,
+        fontsize=12, fontweight="bold", color="crimson",
+        va="top", ha="left", zorder=10,
+    )
+
     # separation vs time
     dist_line, = ax_dist.plot([], [], lw=1.8, color="purple", label="|B - A|")
     ax_dist.axhline(sim.state.contact_radius_m, color="red", ls="--", lw=1.2,
@@ -109,6 +122,22 @@ def animate_live(
     contact_windows: list[tuple[float, float]] = []
     current_enter: Optional[float] = None
 
+    paused_at = {"rate": sim.time_rate}
+    def on_key(event):
+        if event.key == ' ':
+            if sim.time_rate > 0:
+                paused_at["rate"] = sim.time_rate
+                sim.set_time_rate(0.0)
+            else:
+                sim.set_time_rate(paused_at["rate"])
+        elif event.key in ('d'):
+            sim.set_time_rate(sim.time_rate * 2 if sim.time_rate > 0 else paused_at["rate"] * 2)
+        elif event.key == 'a':
+            sim.set_time_rate(sim.time_rate / 2 if sim.time_rate > 0 else paused_at["rate"] / 2)
+        elif event.key == 'r':
+            sim.set_time_rate(1.0)
+    fig.canvas.mpl_connect('key_press_event', on_key)
+
     def frame_gen():
         f = 0
         while max_frames is None or f < max_frames:
@@ -124,6 +153,13 @@ def animate_live(
         rel = sb[:3] - sa[:3]
         dist = float(np.linalg.norm(rel))
         in_contact = (snap.mode.value == "micro")
+
+        prox = snap.sensors.get("proximity")
+        prox_active = prox is not None and prox.range_m < prox_threshold_m
+        prox_str = ""
+        if prox is not None:
+            alert = "  ●" if prox_active else ""
+            prox_str = f"  |  prox = {prox.range_m:6.2f} m{alert}"
 
         # passive contact tracking for red dots on panel 3
         if in_contact and current_enter is None:
@@ -162,6 +198,13 @@ def animate_live(
         ax_chase.set_xlim(-new_lim, new_lim)
         ax_chase.set_ylim(-new_lim, new_lim)
 
+        if prox_active:
+            ax_chase.set_facecolor("#ffe3e3")
+            prox_badge.set_text(f"● PROXIMITY  {prox.range_m:5.1f} m")
+        else:
+            ax_chase.set_facecolor("white")
+            prox_badge.set_text("")        
+
         # panel 3
         dist_line.set_data(list(t_h), list(dist_h))
         mark_t, mark_d = [], []
@@ -175,20 +218,142 @@ def animate_live(
         ax_dist.set_ylim(0, (max(dist_h) if dist_h else r0) * 1.1)
 
         # status
+        rate_str = f"  |  rate={sim.time_rate:.2f}x" if sim.time_rate != 1.0 else ""
         n_contacts = len(contact_windows) + (1 if current_enter is not None else 0)
         status.set_text(
             f"Mode: {snap.mode.value.upper()}  |  t = {snap.t:8.2f} s  |  "
-            f"dist = {dist:7.2f} m  |  "
-            f"da = {dA:+9.2f} m   dT = {dT:+9.5f} s  |  "
+            f"dist = {dist:7.2f} m{rate_str}"
+            f"{prox_str}  |  "
             f"contacts: {n_contacts}  |  "
-            f"macro = {snap.n_macro_frames}  micro = {snap.n_micro_substeps}"
         )
 
-        return (trail_a, trail_b, dot_a, dot_b,
-                chase_trail, chase_dot,
-                dist_line, contact_scatter, status)
+        return (
+            trail_a, 
+            trail_b, 
+            dot_a, 
+            dot_b,
+            chase_trail, 
+            chase_dot,
+            dist_line, 
+            contact_scatter, 
+            prox_badge,
+            status
+        )
 
     _ = FuncAnimation(fig, update, frames=frame_gen,
                       interval=interval_ms, blit=False, repeat=False,
                       cache_frame_data=False)
     plt.show()
+
+
+
+
+from dataclasses import dataclass, field
+import numpy as np
+
+from physics_engine import PhysicsState, PhysicsStepResult, PhysicsSystem
+
+
+@dataclass(frozen=True)
+class ProximityReading:
+    t: float
+    range_m: float
+    range_rate_mps: float
+    in_threshold: bool # range < threshold_m
+    in_range: bool     # range < max_range_m
+
+
+@dataclass
+class ProximitySensor:
+    max_range_m: float = 200.0
+    threshold_m: float = 20.0
+    sample_interval_s: float = 0.5
+
+    _last: ProximityReading | None = None
+    _last_t: float = -1e9
+
+    def sample(self, state: PhysicsState) -> ProximityReading:
+        if (self._last is not None
+                and state.t - self._last_t < self.sample_interval_s):
+            return self._last
+
+        rel   = state.b[:3] - state.a[:3]
+        dist  = float(np.linalg.norm(rel))
+        n_hat = rel / dist if dist > 1e-12 else np.array([1.0, 0.0, 0.0])
+        rate  = float(np.dot(state.b[3:] - state.a[3:], n_hat))
+
+        reading = ProximityReading(
+            t=state.t,
+            range_m=dist,
+            range_rate_mps=rate,
+            in_threshold=(dist < self.threshold_m),
+            in_range=(dist < self.max_range_m),
+        )
+        self._last, self._last_t = reading, state.t
+        return reading
+
+
+class SensorSystem(PhysicsSystem):
+    # runs the sensor and writes its reading into state.metadata[key]
+    def __init__(self, sensor: ProximitySensor, key: str = "proximity"):
+        self.sensor = sensor
+        self.key = key
+
+    def step(self, state: PhysicsState, dt: float) -> PhysicsStepResult:
+        reading = self.sensor.sample(state)
+        new_state = state.copy()
+        new_state.metadata[self.key] = reading
+        return PhysicsStepResult(
+            state=new_state,
+            steps_taken=0,
+            metadata={self.key: reading},
+        )    
+
+
+
+
+
+
+
+def main(live: bool = True, max_sim_frames: int | None = None) -> None:
+    state0 = build_initial_state()
+    impulse = ImpulseSystem([
+        Maneuver(
+            t_start=2000.0,
+            delta_v=np.array([0.0, 0.5, 0.0]),   # 0.5 m/s prograde
+            target="b",
+            label="B prograde burn",
+        ),
+    ])
+    
+    orbit   = OrbitSystem()
+    contact = ContactSystem(
+        mass_a=1000.0, 
+        mass_b=1000.0,
+        stiffness_n_per_m=5000.0,
+        damping_n_s_per_m=1500.0,
+        dt_sub=0.002
+    )
+    sensor = SensorSystem(
+        ProximitySensor(max_range_m=200.0, threshold_m=20.0, sample_interval_s=0.5)
+    )
+
+    macro = PhysicsEngine([impulse, orbit, sensor])   # maneuver FIRST
+    micro = PhysicsEngine([contact])
+
+    sim = Simulator(
+        macro=macro, 
+        micro=micro, 
+        state=state0,
+        dt_macro=20.0, 
+        dt_micro=0.05,
+    )
+
+    if live:
+        animate_live(sim, interval_ms=20, max_frames=max_sim_frames)
+    else:
+        sim.run(max_frames=max_sim_frames)
+
+
+if __name__ == "__main__":
+    main()

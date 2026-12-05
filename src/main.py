@@ -4,6 +4,7 @@ from physics_engine import PhysicsState, PhysicsEngine
 from systems.orbit_system import OrbitSystem
 from systems.contact_system import ContactSystem
 from systems.impulse_system import ImpulseSystem, Maneuver
+from systems.sensor_system import ProximitySensor, SensorSystem
 from viz import animate_live
 from typing import Callable
 from utils import MU_EARTH, R_EARTH_LEO
@@ -51,8 +52,11 @@ def main(live: bool = True, max_sim_frames: int | None = None) -> None:
         damping_n_s_per_m=1500.0,
         dt_sub=0.002
     )
+    sensor = SensorSystem(
+        ProximitySensor(max_range_m=200.0, threshold_m=20.0, sample_interval_s=0.5)
+    )
 
-    macro = PhysicsEngine([impulse, orbit])   # maneuver FIRST
+    macro = PhysicsEngine([impulse, orbit, sensor])   # maneuver FIRST
     micro = PhysicsEngine([contact])
 
     sim = Simulator(

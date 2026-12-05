@@ -88,7 +88,8 @@ class OrbitSystem(PhysicsSystem):
                 t=t_out,
                 a=y_out[:6].copy(), 
                 b=y_out[6:].copy(),
-                contact_radius_m=r_c
+                contact_radius_m=r_c,
+                metadata=dict(state.metadata)
             ),
             steps_taken=max(1, len(sol.t) - 1),
 
