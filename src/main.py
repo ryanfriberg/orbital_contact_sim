@@ -1,5 +1,4 @@
 from __future__ import annotations
-import time
 import numpy as np
 
 from simulator import SimulationSnapshot, Simulator
@@ -11,11 +10,24 @@ from typing import Callable
 from utils import MU_EARTH, R_EARTH
 
 
+def build_initial_state(mu = MU_EARTH, r = R_EARTH):
+    v_circ = float(np.sqrt(mu / r))
+    n   = float(np.sqrt(mu / r**3))  # mean motion ≈ 1.078e-3 rad/s
+    r_c = 5.0
+
+    # cross-track offset, z(T/4) = v_z0/n
+    # v_z0 = n·r_c makes contact land exactly at T/4
+    z_0  = 500.0    # initial gap (m) — also controls contact velocity
+    v_z0 = n * r_c  
+
+    state_a = np.array([r, 0.0, 0.0,   0.0, v_circ, 0.0])
+    state_b = np.array([r, 0.0, z_0,   0.0, v_circ, v_z0])
+
+    return PhysicsState(t=0.0, a=state_a, b=state_b, contact_radius_m=r_c)
+
+
 def main(live: bool = True, max_sim_frames: int | None = None) -> None:
-    v_circ = float(np.sqrt(MU_EARTH / R_EARTH))  # ~7544 m/s
-    s_state_a = np.array([R_EARTH, 0.0,   0.0, 0.0, v_circ,  0.0])
-    s_state_b = np.array([R_EARTH, 0.0,  80.0, 0.0, v_circ, -1.0])
-    state0 = PhysicsState(t=0.0, a=s_state_a, b=s_state_b, contact_radius_m=5.0)
+    state0 = build_initial_state()
 
     orbit   = OrbitSystem()
     contact = ContactSystem(
